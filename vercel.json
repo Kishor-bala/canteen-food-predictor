@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "cd frontend && npm ci && npm run build && rm -rf ../app/static_web && cp -r dist ../app/static_web",
+  "buildCommand": "cd frontend && npm ci && npm run build && rm -rf ../public ../app/static_web && cp -r dist ../public && cp -r dist ../app/static_web",
   "functions": {
     "app/api.py": {
       "maxDuration": 60,
