@@ -11,6 +11,7 @@ __pycache__/
 # Frontend Build & Dependencies
 frontend/node_modules/
 frontend/dist/
+app/static_web/
 npm-debug.log*
 
 # Vercel Local Cache

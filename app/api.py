@@ -688,6 +688,10 @@ def api_download_deliverable(filename: str):
     return FileResponse(path, filename=filename)
 
 
-FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
+_STATIC_CANDIDATES = [
+    PROJECT_ROOT / "app" / "static_web",
+    PROJECT_ROOT / "frontend" / "dist",
+]
+FRONTEND_DIST = next((p for p in _STATIC_CANDIDATES if p.exists()), _STATIC_CANDIDATES[0])
 if FRONTEND_DIST.exists():
     app.mount("/", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend")
