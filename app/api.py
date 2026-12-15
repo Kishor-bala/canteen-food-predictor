@@ -689,6 +689,7 @@ def api_download_deliverable(filename: str):
 
 
 _STATIC_CANDIDATES = [
+    Path(__file__).resolve().parent / "static_web",
     PROJECT_ROOT / "app" / "static_web",
     PROJECT_ROOT / "frontend" / "dist",
 ]
