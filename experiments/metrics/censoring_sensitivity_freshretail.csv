@@ -1,0 +1,4 @@
+model,n_uncensored,uncensored_mae,uncensored_rmse,uncensored_wape,uncensored_bias,n_censored,censored_below_lb_rate,censored_mean_margin_above_sold,strategy
+RandomForest (Uncensored_Only_Primary),179,35.6241,50.8905,0.1756,-3.2984,37,0.0811,38.7788,Uncensored_Only_Primary
+RandomForest (Naive_All_Observed_Sales),179,34.6197,49.4318,0.1707,-16.924,37,0.1622,26.2491,Naive_All_Observed_Sales
+RandomForest (Censored_Uplift_1.15x),179,34.4458,48.2928,0.1698,-13.4614,37,0.1081,29.9889,Censored_Uplift_1.15x

@@ -1,0 +1,65 @@
+# EXAMPLE COST & SAFETY ASSUMPTIONS (clearly marked as example assumptions unless overridden by canteen manager)
+currency: INR
+time_horizon: "Per service (next meal_slot) and aggregated over chronological holdout window"
+note: "Example scenario assumptions for demonstration. Actual canteen unit costs, margins, and shelf-life limits must be entered or verified by the canteen manager."
+
+defaults:
+  unit_cost: 30.0               # Preparation / ingredient cost per unit (overage base)
+  disposal_cost_per_unit: 2.0   # Additional waste handling cost per leftover unit
+  selling_price: 55.0           # Menu price per unit
+  shortage_penalty_per_unit: 35.0  # Lost contribution margin + goodwill penalty per unmet unit (underage)
+  shelf_life_hours: 4.0         # Maximum holding window for prepared hot food
+  service_duration_hours: 3.0   # Duration of the meal service slot
+  max_safe_preparation: 250     # Kitchen capacity / food-safety batch cap
+  min_prep: 0
+  batch_size: 5                 # Serving tray / batch increment
+
+item_overrides:
+  ITEM_DOSA:
+    unit_cost: 22.0
+    disposal_cost_per_unit: 1.5
+    selling_price: 45.0
+    shortage_penalty_per_unit: 30.0
+    shelf_life_hours: 3.5
+    max_safe_preparation: 220
+    batch_size: 5
+  ITEM_BIRYANI:
+    unit_cost: 55.0
+    disposal_cost_per_unit: 4.0
+    selling_price: 100.0
+    shortage_penalty_per_unit: 60.0
+    shelf_life_hours: 3.5
+    max_safe_preparation: 180
+    batch_size: 5
+  ITEM_IDLI:
+    unit_cost: 15.0
+    disposal_cost_per_unit: 1.0
+    selling_price: 35.0
+    shortage_penalty_per_unit: 25.0
+    shelf_life_hours: 4.0
+    max_safe_preparation: 250
+    batch_size: 10
+  ITEM_MEALS:
+    unit_cost: 45.0
+    disposal_cost_per_unit: 3.0
+    selling_price: 85.0
+    shortage_penalty_per_unit: 50.0
+    shelf_life_hours: 3.5
+    max_safe_preparation: 200
+    batch_size: 5
+  ITEM_SAMOSA:
+    unit_cost: 10.0
+    disposal_cost_per_unit: 1.0
+    selling_price: 25.0
+    shortage_penalty_per_unit: 18.0
+    shelf_life_hours: 5.0
+    max_safe_preparation: 300
+    batch_size: 10
+  ITEM_COFFEE:
+    unit_cost: 8.0
+    disposal_cost_per_unit: 0.5
+    selling_price: 20.0
+    shortage_penalty_per_unit: 15.0
+    shelf_life_hours: 2.5
+    max_safe_preparation: 280
+    batch_size: 10

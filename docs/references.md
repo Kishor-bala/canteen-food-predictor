@@ -1,0 +1,7 @@
+# References & Data Provenance — ML-05
+
+1. **Dingdong-Inc/FreshRetailNet-LT (2025).** *FreshRetailNet-LT: A Benchmark Dataset for Long-Tailed Fresh Retail Demand Forecasting with Stock-Out Censoring.* Hugging Face Datasets. Available at: https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-LT (Inspected and loaded directly via `datasets.load_dataset("Dingdong-Inc/FreshRetailNet-LT")` on 2026-12-15; 7,869,549 train rows and 70,000 eval rows).
+2. **Fulfilment Center Metadata (`fulfilment_center_info.csv`).** User-supplied workspace dataset containing 77 fulfillment center records (`center_id`, `city_code`, `region_code`, `center_type`, `op_area`), joined to `FreshRetailNet-LT` via `store_id == center_id` (71 overlapping centers).
+3. **Arrow, K. J., Harris, T., & Marschak, J. (1951).** Optimal Inventory Policy. *Econometrica*, 19(3), 250–272. (Foundational formulation of the single-period newsvendor / critical-fractile cost optimization problem balancing overage and underage costs).
+4. **Shafer, G., & Vovk, V. (2008).** A Tutorial on Conformal Prediction. *Journal of Machine Learning Research*, 9, 371–421. (Theoretical basis for finite-sample split-conformal residual prediction intervals with explicit exchangeability caveats for time series).
+5. **Cybernaut EdTech (2026).** *Software Requirements Specification / Student Edition — Project ML-05: Smart Canteen Food Waste Planner* (`Mini Project 1.pdf`, Oct 2026, 4 pages).

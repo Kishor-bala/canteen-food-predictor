@@ -1,0 +1,4 @@
+model,n_uncensored,uncensored_mae,uncensored_rmse,uncensored_wape,uncensored_bias,n_censored,censored_below_lb_rate,censored_mean_margin_above_sold,latent_mae,latent_rmse,latent_wape,latent_bias,strategy
+Poisson_GLM (Uncensored_Only_Primary),40,12.2717,15.5287,0.1589,-2.1634,20,0.95,-22.2253,21.1895,28.4608,0.2361,-14.4507,Uncensored_Only_Primary
+Poisson_GLM (Naive_All_Observed_Sales),40,12.4562,17.0732,0.1613,7.2961,20,0.95,-12.4373,18.0871,24.5156,0.2015,-4.8817,Naive_All_Observed_Sales
+Poisson_GLM (Censored_Uplift_1.15x),40,14.953,20.4626,0.1936,12.4098,20,0.9,-7.1667,18.144,24.248,0.2022,0.2843,Censored_Uplift_1.15x

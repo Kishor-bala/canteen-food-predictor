@@ -1,0 +1,46 @@
+# Python / Virtualenv / Bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ipynb_checkpoints/
+.coverage
+
+# Frontend Build & Dependencies
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+
+# Vercel Local Cache
+.vercel/
+
+# Environment Variables & Secrets (never commit!)
+.env
+.env.local
+.env.*.local
+frontend/.env.local
+frontend/.env.*.local
+.secrets/
+*service_account*.json
+*firebase*adminsdk*.json
+*.pem
+*.key
+
+# Runtime Local Databases & Logs
+data/app_users.db
+data/*.db
+evidence/logs/*.csv
+evidence/logs/*.log
+
+# Large / Raw Optional Caches
+data/raw/*.parquet
+data/raw/*.arrow
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!models/.gitkeep
+
+# OS Artifacts
+.DS_Store
+Thumbs.db

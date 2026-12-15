@@ -1,0 +1,36 @@
+project:
+  code: ML-05
+  title: Smart Canteen Food Waste Planner
+  random_seed: 42
+  model_version: "1.0.0"
+
+paths:
+  raw_dir: data/raw
+  synthetic_dir: data/synthetic
+  observed_dir: data/observed
+  processed_dir: data/processed
+  models_dir: models
+  experiments_dir: experiments
+  evidence_dir: evidence
+  deliverables_dir: deliverables
+
+split:
+  train_fraction: 0.65
+  val_fraction: 0.15
+  cal_fraction: 0.10
+  test_fraction: 0.10
+  min_train_days: 14
+
+censoring:
+  treat_equal_prepared_sold_as_possible_censored: true
+  min_uncensored_ratio_for_training: 0.25
+
+uncertainty:
+  default_confidence_level: 0.80
+  low_history_threshold: 7
+
+placeholders:
+  project_title: "Smart Canteen Food Waste Planner"
+  student_name: "Kishor Bala G"
+  institution: "Jansons Institute of Technology"
+  repo_url: "local workspace"

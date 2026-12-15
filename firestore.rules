@@ -1,0 +1,357 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Smart Canteen Food Waste Planner
+// ===============================================================
+//
+// Project: first-app-b4f98
+//
+// Collection: canteen_users
+// Document ID: {userId} (must match Firebase Auth request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, must equal userId & request.auth.uid)
+//   - email: string (required, valid email format, 3..254 chars)
+//   - full_name: string (required, 1..120 chars)
+//   - canteen_name: string (required, 1..150 chars)
+//   - canteen_type: string (required, 1..100 chars)
+//   - updated_at: timestamp | ISO-8601 string (required)
+//   - photo_url: string (optional, empty string or http(s) URL, <= 2048 chars)
+//   - provider: string (optional, 1..50 chars)
+//   - created_at: timestamp | ISO-8601 string (optional, immutable if set)
+//
+// Collection: canteen_datasets
+// Document ID: {datasetId} (auto-generated)
+// Fields:
+//   - user_id: string (required, immutable, must equal request.auth.uid)
+//   - dataset_name: string (required, 1..200 chars)
+//   - data_source_type: string (required, 1..64 chars)
+//   - row_count: int (required, 0..1000000)
+//   - csv_content: string (required, 1..900000 chars)
+//   - created_at: timestamp | ISO-8601 string (required, immutable)
+//
+// Collection: canteen_predictions
+// Document ID: {runId} (auto-generated, immutable after creation)
+// Fields:
+//   - user_id: string (required, must equal request.auth.uid)
+//   - dataset_name: string (required, 1..200 chars)
+//   - service_date: string (required, 8..32 chars)
+//   - meal_slot: string (required, 1..50 chars)
+//   - summary: map (required, strict schema: items_planned, total_recommended_units,
+//                   plus optional total_rows, unique_items, censored_count, censored_pct)
+//   - created_at: timestamp | ISO-8601 string (required)
+//
+// Collection: canteen_overrides
+// Document ID: {overrideId} (auto-generated, immutable audit log)
+// Fields:
+//   - user_id: string (required, must equal request.auth.uid)
+//   - service_date: string (required, 8..32 chars)
+//   - meal_slot: string (required, 1..50 chars)
+//   - item_id: string (required, 1..120 chars)
+//   - recommended_qty: int (required, 0..1000000)
+//   - overridden_qty: int (required, 0..1000000)
+//   - expected_cost_delta: number (required, -10000000..10000000)
+//   - reason: string (required, 0..500 chars)
+//   - created_at: timestamp | ISO-8601 string (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is authenticated via Firebase Auth
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if authenticated user owns the path identified by userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if authenticated user owns the existing document via user_id
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.user_id == request.auth.uid;
+    }
+
+    // Verify uid field matches caller on create (when present)
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Verify user_id field matches caller on create
+    function userIdUnchanged() {
+      return request.resource.data.user_id == request.auth.uid;
+    }
+
+    // Ensure user_id field is not modified on update
+    function userIdNotModified() {
+      return request.resource.data.user_id == resource.data.user_id;
+    }
+
+    // Validate all required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate document contains no extraneous fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate immutable fields did not change on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string type and length bounds
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate email format and length
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate http(s) URL format
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // Validate Firestore timestamp or ISO-8601 UTC/offset date string
+    function isValidTimestampOrIsoDate(val) {
+      return val is timestamp || (
+        val is string &&
+        val.size() >= 10 &&
+        val.size() <= 40 &&
+        val.matches("^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})?)?$")
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidCanteenUser(data, userId) {
+      return hasOnlyAllowedFields([
+          'uid',
+          'email',
+          'full_name',
+          'canteen_name',
+          'canteen_type',
+          'updated_at',
+          'photo_url',
+          'provider',
+          'created_at'
+        ]) &&
+        hasRequiredFields([
+          'uid',
+          'email',
+          'full_name',
+          'canteen_name',
+          'canteen_type',
+          'updated_at'
+        ]) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isValidEmail(data.email) &&
+        isValidString(data.full_name, 1, 120) &&
+        isValidString(data.canteen_name, 1, 150) &&
+        isValidString(data.canteen_type, 1, 100) &&
+        isValidTimestampOrIsoDate(data.updated_at) &&
+        (!('photo_url' in data) || (data.photo_url is string && (data.photo_url == "" || isValidUrl(data.photo_url)))) &&
+        (!('provider' in data) || isValidString(data.provider, 1, 50)) &&
+        (!('created_at' in data) || isValidTimestampOrIsoDate(data.created_at));
+    }
+
+    function isValidCanteenDataset(data) {
+      return hasOnlyAllowedFields([
+          'user_id',
+          'dataset_name',
+          'data_source_type',
+          'row_count',
+          'csv_content',
+          'created_at'
+        ]) &&
+        hasRequiredFields([
+          'user_id',
+          'dataset_name',
+          'data_source_type',
+          'row_count',
+          'csv_content',
+          'created_at'
+        ]) &&
+        data.user_id is string &&
+        data.user_id == request.auth.uid &&
+        isValidString(data.dataset_name, 1, 200) &&
+        isValidString(data.data_source_type, 1, 64) &&
+        data.row_count is int &&
+        data.row_count >= 0 &&
+        data.row_count <= 1000000 &&
+        data.csv_content is string &&
+        data.csv_content.size() > 0 &&
+        data.csv_content.size() <= 900000 &&
+        isValidTimestampOrIsoDate(data.created_at);
+    }
+
+    function isValidPredictionSummary(summary) {
+      return summary is map &&
+        summary.keys().hasAll(['items_planned', 'total_recommended_units']) &&
+        summary.keys().hasOnly([
+          'items_planned',
+          'total_recommended_units',
+          'total_rows',
+          'unique_items',
+          'censored_count',
+          'censored_pct'
+        ]) &&
+        summary.items_planned is int &&
+        summary.items_planned >= 0 &&
+        summary.items_planned <= 10000 &&
+        summary.total_recommended_units is number &&
+        summary.total_recommended_units >= 0 &&
+        summary.total_recommended_units <= 10000000 &&
+        (!('total_rows' in summary) || (summary.total_rows is int && summary.total_rows >= 0 && summary.total_rows <= 1000000)) &&
+        (!('unique_items' in summary) || (summary.unique_items is int && summary.unique_items >= 0 && summary.unique_items <= 10000)) &&
+        (!('censored_count' in summary) || (summary.censored_count is int && summary.censored_count >= 0 && summary.censored_count <= 1000000)) &&
+        (!('censored_pct' in summary) || (summary.censored_pct is number && summary.censored_pct >= 0 && summary.censored_pct <= 100));
+    }
+
+    function isValidCanteenPrediction(data) {
+      return hasOnlyAllowedFields([
+          'user_id',
+          'dataset_name',
+          'service_date',
+          'meal_slot',
+          'summary',
+          'created_at'
+        ]) &&
+        hasRequiredFields([
+          'user_id',
+          'dataset_name',
+          'service_date',
+          'meal_slot',
+          'summary',
+          'created_at'
+        ]) &&
+        data.user_id is string &&
+        data.user_id == request.auth.uid &&
+        isValidString(data.dataset_name, 1, 200) &&
+        isValidString(data.service_date, 8, 32) &&
+        isValidString(data.meal_slot, 1, 50) &&
+        isValidPredictionSummary(data.summary) &&
+        isValidTimestampOrIsoDate(data.created_at);
+    }
+
+    function isValidCanteenOverride(data) {
+      return hasOnlyAllowedFields([
+          'user_id',
+          'service_date',
+          'meal_slot',
+          'item_id',
+          'recommended_qty',
+          'overridden_qty',
+          'expected_cost_delta',
+          'reason',
+          'created_at'
+        ]) &&
+        hasRequiredFields([
+          'user_id',
+          'service_date',
+          'meal_slot',
+          'item_id',
+          'recommended_qty',
+          'overridden_qty',
+          'expected_cost_delta',
+          'reason',
+          'created_at'
+        ]) &&
+        data.user_id is string &&
+        data.user_id == request.auth.uid &&
+        isValidString(data.service_date, 8, 32) &&
+        isValidString(data.meal_slot, 1, 50) &&
+        isValidString(data.item_id, 1, 120) &&
+        data.recommended_qty is int &&
+        data.recommended_qty >= 0 &&
+        data.recommended_qty <= 1000000 &&
+        data.overridden_qty is int &&
+        data.overridden_qty >= 0 &&
+        data.overridden_qty <= 1000000 &&
+        data.expected_cost_delta is number &&
+        data.expected_cost_delta >= -10000000 &&
+        data.expected_cost_delta <= 10000000 &&
+        isValidString(data.reason, 0, 500) &&
+        isValidTimestampOrIsoDate(data.created_at);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. User profiles (contains PII: email, full_name — strictly owner-only)
+    match /canteen_users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                    uidUnchanged() &&
+                    isValidCanteenUser(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+                    uidNotModified() &&
+                    areImmutableFieldsUnchanged(['uid', 'created_at']) &&
+                    isValidCanteenUser(request.resource.data, userId);
+      allow delete: if false;
+    }
+
+    // 2. Saved canteen CSV datasets (owner-only CRUD with immutable user_id/created_at)
+    match /canteen_datasets/{datasetId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() &&
+                    userIdUnchanged() &&
+                    isValidCanteenDataset(request.resource.data);
+      allow update: if isDocOwner() &&
+                    userIdNotModified() &&
+                    areImmutableFieldsUnchanged(['user_id', 'created_at']) &&
+                    isValidCanteenDataset(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    // 3. Saved prediction run summaries (owner-only read/create, immutable)
+    match /canteen_predictions/{runId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() &&
+                    userIdUnchanged() &&
+                    isValidCanteenPrediction(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // 4. Manager override audit log entries (owner-only read/create, immutable)
+    match /canteen_overrides/{overrideId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() &&
+                    userIdUnchanged() &&
+                    isValidCanteenOverride(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

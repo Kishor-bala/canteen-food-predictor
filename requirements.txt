@@ -1,0 +1,12 @@
+# Lean production runtime dependencies for Vercel Python Serverless API
+fastapi>=0.115.0,<1.0.0
+pydantic>=2.8.0,<3.0.0
+python-multipart>=0.0.9
+numpy>=1.26.0
+pandas>=2.2.0
+scikit-learn>=1.5.0
+scipy>=1.13.0
+joblib>=1.4.0
+pyyaml>=6.0.1
+firebase-admin>=6.5.0
+uvicorn>=0.30.0

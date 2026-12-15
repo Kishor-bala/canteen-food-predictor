@@ -1,0 +1,7 @@
+model,n_uncensored,uncensored_mae,uncensored_rmse,uncensored_wape,uncensored_bias,n_censored,censored_below_lb_rate,censored_mean_margin_above_sold,latent_mae,latent_rmse,latent_wape,latent_bias,split
+Poisson_GLM,53,15.4128,18.9253,0.1783,1.0015,37,1.0,-23.111,28.6887,36.1156,0.2885,-19.0225,validation
+Ridge_Linear,53,15.9552,19.3485,0.1846,1.0264,37,1.0,-24.2433,29.4736,36.8625,0.2963,-19.4734,validation
+RandomForest,53,16.0058,19.9087,0.1852,3.8314,37,1.0,-20.2266,27.8521,35.0979,0.28,-16.1702,validation
+HistGradientBoosting,53,17.3232,21.8892,0.2004,4.3763,37,0.973,-20.0832,28.5689,35.9555,0.2873,-15.7904,validation
+Baseline_RollingMean_7d,53,17.9272,22.0629,0.2074,0.5418,37,0.5676,-6.0347,25.1905,33.2813,0.2533,-12.273,validation
+Baseline_SeasonalNaive_7d,53,25.9245,30.735,0.2999,13.9623,37,0.7838,-17.5405,32.5889,39.0187,0.3277,-9.1,validation

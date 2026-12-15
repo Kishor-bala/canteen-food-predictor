@@ -1,0 +1,7 @@
+dataset,service_date,meal_slot,item_id,day_type,event_flag,units_sold,predicted_units,signed_error,abs_error
+freshretail,2025-07-12,Breakfast,FRESH_SKU_54,holiday,1,612,389.39,-222.61,222.61
+freshretail,2025-07-12,Breakfast,FRESH_SKU_99,holiday,0,534,367.43,-166.57,166.57
+freshretail,2025-07-15,Breakfast,FRESH_SKU_99,regular_weekday,0,452,286.09,-165.91,165.91
+canteen_synthetic,2026-10-06,Snacks,ITEM_COFFEE,regular_weekday,0,93,132.58,39.58,39.58
+canteen_synthetic,2026-10-09,Snacks,ITEM_COFFEE,regular_weekday,0,85,116.39,31.39,31.39
+canteen_synthetic,2026-10-08,Breakfast,ITEM_IDLI,regular_weekday,0,55,85.8,30.8,30.8

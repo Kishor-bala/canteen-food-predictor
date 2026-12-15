@@ -1,0 +1,49 @@
+manifest_version: "2.0.0"
+project: "ML-05 Smart Canteen Food Waste Planner"
+last_updated: "2026-12-15"
+required_columns:
+  - service_date
+  - meal_slot
+  - item_id
+  - units_prepared
+  - units_sold
+  - leftover_units
+  - price_band
+  - event_flag
+  - day_type
+
+sources:
+  - source_id: "DS-01"
+    name: "College Campus Canteen"
+    location: "data/datasets/campus_canteen_main.csv"
+    row_count: 2520
+    days: 210
+    description: "210 days across Breakfast, Lunch, Snacks, and Dinner with normal_day, weekend, exam_day, holiday, and event_flag effects."
+
+  - source_id: "DS-02"
+    name: "Corporate Tech Park Cafeteria"
+    location: "data/datasets/corporate_techpark_cafeteria.csv"
+    row_count: 2400
+    days: 200
+    description: "200 days across Breakfast, Lunch, Snacks, and Dinner with weekday, weekend, hybrid_low_day, holiday, and corporate event surges."
+
+  - source_id: "DS-03"
+    name: "Hospital & Visitor Canteen"
+    location: "data/datasets/hospital_visitor_canteen.csv"
+    row_count: 2640
+    days: 220
+    description: "220 days of continuous dining demand with OPD peak days, weekends, holidays, and scheduled event days."
+
+  - source_id: "DS-04"
+    name: "School Academy Canteen"
+    location: "data/datasets/school_academy_canteen.csv"
+    row_count: 2400
+    days: 240
+    description: "240 days of school canteen schedules across Breakfast, Lunch, Snacks, and Dinner."
+
+  - source_id: "DS-05"
+    name: "Residential Hostel Mess"
+    location: "data/datasets/hostel_residential_mess.csv"
+    row_count: 2280
+    days: 190
+    description: "190 days of residential mess dining across Breakfast, Lunch, Snacks, and Dinner."

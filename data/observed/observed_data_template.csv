@@ -1,0 +1,3 @@
+service_date,meal_slot,item_id,units_prepared,units_sold,leftover_units,price_band,event_flag,day_type,stockout_flag,other_disposal_units,closure_flag,data_source_type,manager_note
+# Example template row (replace with real observed canteen spot counts for at least 2 days; do NOT fabricate observed counts):
+# 2026-10-15,Lunch,ITEM_DOSA,120,115,5,medium,0,regular_weekday,0,0,0,observed_spot_count,Actual manual count by canteen staff

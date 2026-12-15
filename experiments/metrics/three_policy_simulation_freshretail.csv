@@ -1,0 +1,4 @@
+policy,services_evaluated,total_prepared_units,total_simulated_demand,total_waste_units,total_shortage_units,total_waste_cost,total_lost_sales_cost,total_cost,stockout_rate,leftover_rate,time_horizon,evaluation_basis
+1_Current_Simple,179,24115,36304.0,715.0,12904.0,22880.0,451640.0,474520.0,0.8212,0.1732,2025-07-12 to 2025-07-20,"SIMULATION (units_sold, exclude_censored=True) — NOT ACTUAL SAVINGS"
+2_Forecast_Only,179,32480,36304.0,2082.0,5906.0,66624.0,206710.0,273334.0,0.5419,0.4469,2025-07-12 to 2025-07-20,"SIMULATION (units_sold, exclude_censored=True) — NOT ACTUAL SAVINGS"
+3_Cost_Aware,179,33890,36304.0,2927.0,5341.0,93664.0,186935.0,280599.0,0.4581,0.5307,2025-07-12 to 2025-07-20,"SIMULATION (units_sold, exclude_censored=True) — NOT ACTUAL SAVINGS"
