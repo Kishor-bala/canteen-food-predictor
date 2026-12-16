@@ -38,13 +38,9 @@ export default function AuthPanel({ notice, onSuccess, onCancel }) {
     } catch (err) {
       if (err.code === 'auth/unauthorized-domain') {
         const host = window.location.hostname;
-        if (host === '127.0.0.1') {
-          setError('Please open this app at http://localhost:8000 for Google Sign-In.');
-        } else {
-          setError(
-            `Google Sign-In is not enabled for "${host}" yet. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`
-          );
-        }
+        setError(
+          `Google Sign-In is not authorized for "${host}" yet. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`
+        );
       } else {
         setError(err.message || 'Google Sign-In failed');
       }
@@ -71,18 +67,24 @@ export default function AuthPanel({ notice, onSuccess, onCancel }) {
           canteen_type: canteenType,
         });
         onSuccess(res.user, idToken, true);
-      } else if (tab === 'login') {
-        const res = await api.login(email, password);
-        onSuccess(res.user, res.token, false);
+      } else if (import.meta.env.DEV) {
+        if (tab === 'login') {
+          const res = await api.login(email, password);
+          onSuccess(res.user, res.token, false);
+        } else {
+          const res = await api.register({
+            email,
+            password,
+            full_name: fullName || 'Canteen Manager',
+            canteen_name: canteenName || 'Campus Canteen',
+            canteen_type: canteenType,
+          });
+          onSuccess(res.user, res.token, false);
+        }
       } else {
-        const res = await api.register({
-          email,
-          password,
-          full_name: fullName || 'Canteen Manager',
-          canteen_name: canteenName || 'Campus Canteen',
-          canteen_type: canteenType,
-        });
-        onSuccess(res.user, res.token, false);
+        throw new Error(
+          'Firebase client authentication is not configured. Set VITE_FIREBASE_* environment variables in Vercel Project Settings and redeploy.'
+        );
       }
     } catch (err) {
       setError(err.message);

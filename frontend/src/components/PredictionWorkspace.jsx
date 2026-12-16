@@ -284,10 +284,14 @@ export default function PredictionWorkspace({ user, token, onRequestAuth }) {
     }
     setBuilderRows(next);
     const hdrs = Object.keys(next[0]);
+    const csvEscape = (v) => {
+      const s = String(v ?? '');
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
     const allLines = builderCsvText.split(/\r?\n/).filter(Boolean);
-    const updatedHead = next.map((r) => hdrs.map((h) => r[h]).join(','));
+    const updatedHead = next.map((r) => hdrs.map((h) => csvEscape(r[h])).join(','));
     const tail = allLines.slice(1 + next.length);
-    setBuilderCsvText([hdrs.join(','), ...updatedHead, ...tail].join('\n'));
+    setBuilderCsvText([hdrs.map(csvEscape).join(','), ...updatedHead, ...tail].join('\n'));
   };
 
   const handleSaveToStoreOnly = async () => {
@@ -332,7 +336,7 @@ export default function PredictionWorkspace({ user, token, onRequestAuth }) {
           if (existingChoice.startsWith('saved:')) {
             payload = {
               source_type: 'saved',
-              saved_dataset_id: Number(existingChoice.replace('saved:', '')),
+              saved_dataset_id: existingChoice.replace('saved:', ''),
               ...baseOverrides,
             };
           } else {
@@ -434,27 +438,35 @@ export default function PredictionWorkspace({ user, token, onRequestAuth }) {
   };
 
   const handleToggleEventFlag = async (ev) => {
-    const nextFlag = Number(ev.event_flag) === 1 ? 0 : 1;
-    await api.saveEvent(token, {
-      event_id: ev.id,
-      service_date: ev.service_date,
-      event_name: ev.event_name,
-      event_flag: nextFlag,
-      day_type: ev.day_type,
-      notes: ev.notes || '',
-    });
-    refreshEvents();
-    setCalStatus(`Updated "${ev.event_name}" on ${ev.service_date} to ${nextFlag === 1 ? 'Planned' : 'Cancelled'}.`);
-    if (lastPayload) {
-      setSelDate(ev.service_date);
-      setEventOverride('auto');
-      await refreshWithControls(ev.service_date, selSlot, 'auto', penaltyValue, shelfLifeValue);
+    try {
+      const nextFlag = Number(ev.event_flag) === 1 ? 0 : 1;
+      await api.saveEvent(token, {
+        event_id: ev.id,
+        service_date: ev.service_date,
+        event_name: ev.event_name,
+        event_flag: nextFlag,
+        day_type: ev.day_type,
+        notes: ev.notes || '',
+      });
+      refreshEvents();
+      setCalStatus(`Updated "${ev.event_name}" on ${ev.service_date} to ${nextFlag === 1 ? 'Planned' : 'Cancelled'}.`);
+      if (lastPayload) {
+        setSelDate(ev.service_date);
+        setEventOverride('auto');
+        await refreshWithControls(ev.service_date, selSlot, 'auto', penaltyValue, shelfLifeValue);
+      }
+    } catch (err) {
+      setCalStatus(`Could not update event: ${err.message}`);
     }
   };
 
   const handleDeleteCalendarEvent = async (eventId) => {
-    await api.deleteEvent(token, eventId);
-    refreshEvents();
+    try {
+      await api.deleteEvent(token, eventId);
+      refreshEvents();
+    } catch (err) {
+      setCalStatus(`Could not remove event: ${err.message}`);
+    }
   };
 
   const handleSaveOverride = async (e) => {
@@ -1664,23 +1676,39 @@ export default function PredictionWorkspace({ user, token, onRequestAuth }) {
               <div className="grid-2">
                 <div className="card">
                   <h3 style={{ margin: '0 0 0.25rem', fontSize: '1.05rem' }}>
-                    2. Average Cooked vs Sold vs Leftover
+                    {result.charts.has_prep_logs
+                      ? '2. Average Cooked vs Sold vs Leftover'
+                      : '2. Average Sales & Stock-Out Rate by Meal Slot'}
                   </h3>
                   <p style={{ margin: '0 0 1rem', fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                    Compares cooked quantities against customer demand and leftover waste.
+                    {result.charts.has_prep_logs
+                      ? 'Compares cooked quantities against customer demand and leftover waste.'
+                      : 'External/POS records without prep logs — showing average sales and early sell-out rate.'}
                   </p>
                   <div style={{ width: '100%', height: 300 }}>
                     <ResponsiveContainer>
-                      <BarChart data={result.charts.prep_vs_sold}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                        <XAxis dataKey="item_id" tick={{ fontSize: 11, fill: '#475569' }} />
-                        <YAxis tick={{ fontSize: 12, fill: '#475569' }} />
-                        <Tooltip />
-                        <Legend />
-                        <Bar dataKey="units_prepared" name="Cooked" fill="#18181B" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="units_sold" name="Sold" fill="#FACC15" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="leftover_units" name="Leftover" fill="#71717A" radius={[4, 4, 0, 0]} />
-                      </BarChart>
+                      {result.charts.has_prep_logs ? (
+                        <BarChart data={result.charts.prep_vs_sold}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                          <XAxis dataKey="item_id" tick={{ fontSize: 11, fill: '#475569' }} />
+                          <YAxis tick={{ fontSize: 12, fill: '#475569' }} />
+                          <Tooltip />
+                          <Legend />
+                          <Bar dataKey="units_prepared" name="Cooked" fill="#18181B" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="units_sold" name="Sold" fill="#FACC15" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="leftover_units" name="Leftover" fill="#71717A" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      ) : (
+                        <BarChart data={result.charts.prep_vs_sold}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                          <XAxis dataKey="meal_slot" tick={{ fontSize: 11, fill: '#475569' }} />
+                          <YAxis tick={{ fontSize: 12, fill: '#475569' }} />
+                          <Tooltip />
+                          <Legend />
+                          <Bar dataKey="units_sold" name="Avg Sold" fill="#FACC15" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="stockout_pct" name="Sell-Out %" fill="#DC2626" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      )}
                     </ResponsiveContainer>
                   </div>
                 </div>

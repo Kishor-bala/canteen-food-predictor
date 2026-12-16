@@ -1,38 +1,75 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { LogOut, User, UtensilsCrossed } from 'lucide-react';
 import { api } from './api';
 import { auth, firebaseEnabled, onIdTokenChanged, signOut } from './firebase';
 import HomePage from './components/HomePage';
-import AuthPanel from './components/AuthPanel';
-import PredictionWorkspace from './components/PredictionWorkspace';
+
+const AuthPanel = lazy(() => import('./components/AuthPanel'));
+const PredictionWorkspace = lazy(() => import('./components/PredictionWorkspace'));
+
+function pageFromPathname(pathname) {
+  if (pathname === '/predict') return 'predict';
+  if (pathname === '/auth' || pathname === '/login') return 'auth';
+  return 'home';
+}
+
+function pathForPage(nextPage) {
+  if (nextPage === 'predict') return '/predict';
+  if (nextPage === 'auth') return '/auth';
+  return '/';
+}
 
 export default function App() {
-  const [page, setPage] = useState('home'); // 'home' | 'predict' | 'auth'
+  const [page, setPage] = useState(() => pageFromPathname(window.location.pathname));
   const [token, setToken] = useState(() => localStorage.getItem('sc_token') || '');
   const [user, setUser] = useState(null);
   const [isFirebaseUser, setIsFirebaseUser] = useState(false);
+  const [authReady, setAuthReady] = useState(() => !firebaseEnabled || !auth);
   const [authNotice, setAuthNotice] = useState('');
+
+  const navigateTo = useCallback((nextPage) => {
+    setPage(nextPage);
+    const targetPath = pathForPage(nextPage);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setPage(pageFromPathname(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     if (!firebaseEnabled || !auth) return undefined;
     const unsub = onIdTokenChanged(auth, async (fbUser) => {
       if (fbUser) {
-        const idToken = await fbUser.getIdToken();
-        localStorage.setItem('sc_token', idToken);
-        setToken(idToken);
-        setIsFirebaseUser(true);
         try {
+          const idToken = await fbUser.getIdToken();
+          localStorage.setItem('sc_token', idToken);
+          setToken(idToken);
+          setIsFirebaseUser(true);
           const res = await api.firebaseSession(idToken);
           setUser(res.user);
-        } catch {
-          // silent token refresh
+        } catch (err) {
+          setAuthNotice(err.message || 'Could not verify session with backend.');
         }
+      } else {
+        localStorage.removeItem('sc_token');
+        setToken('');
+        setUser(null);
+        setIsFirebaseUser(false);
       }
+      setAuthReady(true);
     });
     return () => unsub();
   }, []);
 
   useEffect(() => {
+    if (!authReady || firebaseEnabled) return;
     if (token && !user) {
       api
         .getMe(token)
@@ -43,7 +80,7 @@ export default function App() {
           setUser(null);
         });
     }
-  }, [token, user]);
+  }, [authReady, token, user]);
 
   const handleAuthSuccess = (u, tok, viaFirebase = false) => {
     localStorage.setItem('sc_token', tok);
@@ -51,7 +88,7 @@ export default function App() {
     setUser(u);
     setIsFirebaseUser(viaFirebase);
     setAuthNotice('');
-    setPage('predict');
+    navigateTo('predict');
   };
 
   const handleLogout = async () => {
@@ -62,22 +99,22 @@ export default function App() {
     setToken('');
     setUser(null);
     setIsFirebaseUser(false);
-    setPage('home');
+    navigateTo('home');
   };
 
   const handleLaunchPredictor = () => {
     if (!user) {
       setAuthNotice('Please sign in or create an account first to open the predictor and save your canteen data.');
-      setPage('auth');
+      navigateTo('auth');
       return;
     }
     setAuthNotice('');
-    setPage('predict');
+    navigateTo('predict');
   };
 
   const jumpToSection = (id) => {
     if (page !== 'home') {
-      setPage('home');
+      navigateTo('home');
       setTimeout(() => {
         document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
       }, 80);
@@ -91,7 +128,7 @@ export default function App() {
       <div className="navbar-shell">
         <header className="navbar">
           <div className="navbar-inner">
-            <button className="brand" onClick={() => setPage('home')}>
+            <button className="brand" onClick={() => navigateTo('home')}>
               <span className="brand-mark">
                 <UtensilsCrossed size={17} />
               </span>
@@ -122,7 +159,7 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                <button className="btn btn-secondary" onClick={() => { setAuthNotice(''); setPage('auth'); }}>
+                <button className="btn btn-secondary" onClick={() => { setAuthNotice(''); navigateTo('auth'); }}>
                   Sign In
                 </button>
               )}
@@ -136,21 +173,34 @@ export default function App() {
           <HomePage
             user={user}
             onGoPredict={handleLaunchPredictor}
-            onOpenAuth={() => { setAuthNotice(''); setPage('auth'); }}
+            onOpenAuth={() => { setAuthNotice(''); navigateTo('auth'); }}
           />
         )}
-        {(page === 'auth' || (page === 'predict' && !user)) && (
-          <div className="container">
-            <AuthPanel notice={authNotice} onSuccess={handleAuthSuccess} onCancel={() => setPage('home')} />
-          </div>
-        )}
-        {page === 'predict' && user && (
-          <PredictionWorkspace
-            user={user}
-            token={token}
-            onRequestAuth={() => setPage('auth')}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="container" style={{ padding: '3rem 1.5rem' }}>
+              <div className="card">Loading workspace...</div>
+            </div>
+          }
+        >
+          {(page === 'auth' || (page === 'predict' && authReady && !user)) && (
+            <div className="container">
+              <AuthPanel notice={authNotice} onSuccess={handleAuthSuccess} onCancel={() => navigateTo('home')} />
+            </div>
+          )}
+          {page === 'predict' && !authReady && (
+            <div className="container" style={{ padding: '3rem 1.5rem' }}>
+              <div className="card">Checking your session...</div>
+            </div>
+          )}
+          {page === 'predict' && user && (
+            <PredictionWorkspace
+              user={user}
+              token={token}
+              onRequestAuth={() => navigateTo('auth')}
+            />
+          )}
+        </Suspense>
       </main>
     </div>
   );

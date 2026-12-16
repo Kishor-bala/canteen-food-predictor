@@ -26,21 +26,66 @@ COL_OVERRIDES = "canteen_overrides"
 COL_EVENTS = "canteen_events"
 
 
+def _normalize_sa_dict(data: dict[str, Any]) -> dict[str, Any]:
+    """Normalize private_key newlines when loaded from single-line env vars."""
+    pk = data.get("private_key")
+    if isinstance(pk, str) and "\\n" in pk:
+        data = {**data, "private_key": pk.replace("\\n", "\n")}
+    return data
+
+
+def _parse_json_sa(raw: str) -> dict[str, Any]:
+    cleaned = raw.strip()
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ("'", '"'):
+        cleaned = cleaned[1:-1].strip()
+    return _normalize_sa_dict(json.loads(cleaned, strict=False))
+
+
 def _resolve_credentials_source() -> tuple[str, Any] | None:
     raw_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
     if raw_json:
-        return ("dict", json.loads(raw_json))
+        return ("dict", _parse_json_sa(raw_json))
     b64_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT_BASE64", "").strip()
     if b64_json:
         decoded = base64.b64decode(b64_json).decode("utf-8")
-        return ("dict", json.loads(decoded))
+        return ("dict", _parse_json_sa(decoded))
+    project_id = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
+    client_email = os.environ.get("FIREBASE_CLIENT_EMAIL", "").strip()
+    private_key = os.environ.get("FIREBASE_PRIVATE_KEY", "").strip()
+    if project_id and client_email and private_key:
+        return (
+            "dict",
+            _normalize_sa_dict(
+                {
+                    "type": "service_account",
+                    "project_id": project_id,
+                    "client_email": client_email,
+                    "private_key": private_key,
+                    "token_uri": "https://oauth2.googleapis.com/token",
+                }
+            ),
+        )
     env_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
     if env_path and Path(env_path).exists():
         return ("path", Path(env_path))
-    local_secret = PROJECT_ROOT / ".secrets" / "firebase-service-account.json"
-    if local_secret.exists():
-        return ("path", local_secret)
+    if not os.environ.get("VERCEL"):
+        local_secret = PROJECT_ROOT / ".secrets" / "firebase-service-account.json"
+        if local_secret.exists():
+            return ("path", local_secret)
     return None
+
+
+def get_firebase_project_id() -> str:
+    """Return configured Firebase project ID without hardcoding secrets."""
+    if _FIREBASE_APP is not None and getattr(_FIREBASE_APP, "project_id", None):
+        return str(_FIREBASE_APP.project_id)
+    try:
+        src = _resolve_credentials_source()
+        if src and src[0] == "dict":
+            return str(src[1].get("project_id", "configured"))
+    except Exception:
+        pass
+    return os.environ.get("FIREBASE_PROJECT_ID", "configured")
 
 
 def is_firebase_configured() -> bool:
@@ -87,7 +132,7 @@ def verify_firebase_token(id_token: str) -> dict[str, Any] | None:
         get_firestore_client()
         from firebase_admin import auth
 
-        decoded = auth.verify_id_token(id_token)
+        decoded = auth.verify_id_token(id_token, clock_skew_seconds=30)
         return {
             "uid": decoded["uid"],
             "email": decoded.get("email", ""),

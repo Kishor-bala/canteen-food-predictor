@@ -69,29 +69,10 @@ export default function HomePage({ onGoPredict, onOpenAuth, user }) {
           },
         });
 
-        // 2. Hero Entrance Stagger
-        gsap.from('.hero-word', {
-          opacity: 0,
-          y: 28,
-          rotateX: -20,
-          duration: 0.7,
-          stagger: 0.05,
-          ease: 'expo.out',
-        });
-
-        gsap.from('.hero-fade', {
-          opacity: 0,
-          y: 20,
-          duration: 0.65,
-          delay: 0.25,
-          stagger: 0.1,
-          ease: 'power3.out',
-        });
-
-        // 3. Parallax Depth on Hero Photo & Floating Cards
+        // 2. Parallax Depth on Hero Photo & Floating Cards (never hides content at opacity: 0)
         gsap.to('.hero-parallax-img', {
-          yPercent: -10,
-          scale: 1.05,
+          yPercent: -8,
+          scale: 1.04,
           ease: 'none',
           scrollTrigger: {
             trigger: '.hero-wrap',
@@ -102,7 +83,7 @@ export default function HomePage({ onGoPredict, onOpenAuth, user }) {
         });
 
         gsap.to('.parallax-float-top', {
-          y: -30,
+          y: -24,
           ease: 'none',
           scrollTrigger: {
             trigger: '.hero-wrap',
@@ -113,7 +94,7 @@ export default function HomePage({ onGoPredict, onOpenAuth, user }) {
         });
 
         gsap.to('.parallax-float-badge', {
-          y: 28,
+          y: 22,
           ease: 'none',
           scrollTrigger: {
             trigger: '.hero-wrap',
@@ -123,67 +104,7 @@ export default function HomePage({ onGoPredict, onOpenAuth, user }) {
           },
         });
 
-        // 4. Hover-Line Section Entrance
-        gsap.from('.hover-bold-line', {
-          opacity: 0,
-          x: -24,
-          duration: 0.55,
-          stagger: 0.08,
-          ease: 'power2.out',
-          scrollTrigger: {
-            trigger: '.hover-lines-section',
-            start: 'top 80%',
-            toggleActions: 'play none none reverse',
-          },
-        });
-
-        // 5. Ensemble Decision Engine — Rich Multi-Element Animations
-        gsap.from('.ensemble-header-el', {
-          opacity: 0,
-          y: 26,
-          duration: 0.6,
-          stagger: 0.1,
-          ease: 'power3.out',
-          scrollTrigger: {
-            trigger: '#intelligence',
-            start: 'top 78%',
-            toggleActions: 'play none none reverse',
-          },
-        });
-
-        gsap.from('.ensemble-card', {
-          opacity: 0,
-          x: -36,
-          scale: 0.96,
-          duration: 0.65,
-          stagger: 0.14,
-          ease: 'back.out(1.2)',
-          scrollTrigger: {
-            trigger: '.ensemble-cards-col',
-            start: 'top 82%',
-            toggleActions: 'play none none reverse',
-          },
-        });
-
-        gsap.fromTo(
-          '.ensemble-dashboard-frame',
-          { opacity: 0, x: 48, rotateY: -10, scale: 0.92 },
-          {
-            opacity: 1,
-            x: 0,
-            rotateY: 0,
-            scale: 1,
-            duration: 0.85,
-            ease: 'power3.out',
-            scrollTrigger: {
-              trigger: '#intelligence',
-              start: 'top 76%',
-              toggleActions: 'play none none reverse',
-            },
-          }
-        );
-
-        // Gentle continuous float on the dashboard card after reveal
+        // 3. Gentle continuous float on the dashboard preview card
         gsap.to('.ensemble-dashboard-frame', {
           y: -8,
           duration: 2.6,
@@ -192,13 +113,12 @@ export default function HomePage({ onGoPredict, onOpenAuth, user }) {
           ease: 'sine.inOut',
         });
 
-        // 6. Constrained Analytics Section Parallax (Zero Overflow)
+        // 4. Constrained Analytics Section Parallax (Zero Overflow, always visible)
         gsap.fromTo(
           '.analytics-parallax-card',
-          { y: 14, opacity: 0.85 },
+          { y: 12 },
           {
-            y: -14,
-            opacity: 1,
+            y: -12,
             ease: 'none',
             scrollTrigger: {
               trigger: '.analytics-section',
@@ -211,7 +131,7 @@ export default function HomePage({ onGoPredict, onOpenAuth, user }) {
 
         gsap.fromTo(
           '.target-spin-badge',
-          { rotate: -18, scale: 0.9 },
+          { rotate: -14, scale: 0.94 },
           {
             rotate: 12,
             scale: 1.04,
@@ -225,58 +145,24 @@ export default function HomePage({ onGoPredict, onOpenAuth, user }) {
           }
         );
 
-        gsap.from('.analytics-stagger', {
-          opacity: 0,
-          y: 26,
-          duration: 0.6,
-          stagger: 0.1,
-          ease: 'power2.out',
-          scrollTrigger: {
-            trigger: '.analytics-section',
-            start: 'top 78%',
-            toggleActions: 'play none none reverse',
-          },
-        });
-      });
-
-      // 7. Full-Width Upward-Scrolling Workflow Panels (Light Theme)
-      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        // 5. Workflow Progress Fill (panels stay full opacity so nothing ever blanks out)
         const fill = document.querySelector('.workflow-progress-fill');
         if (fill) {
           gsap.fromTo(
             fill,
-            { scaleX: 0.12 },
+            { scaleX: 0.15 },
             {
               scaleX: 1,
               ease: 'none',
               scrollTrigger: {
                 trigger: '.workflow-vertical-stack',
-                start: 'top 78%',
+                start: 'top 80%',
                 end: 'bottom 65%',
                 scrub: 0.6,
               },
             }
           );
         }
-
-        gsap.utils.toArray('.workflow-panel').forEach((panel) => {
-          gsap.fromTo(
-            panel,
-            { y: 72, opacity: 0.25, scale: 0.97 },
-            {
-              y: 0,
-              opacity: 1,
-              scale: 1,
-              ease: 'none',
-              scrollTrigger: {
-                trigger: panel,
-                start: 'top 92%',
-                end: 'top 48%',
-                scrub: 0.65,
-              },
-            }
-          );
-        });
       });
     }, rootRef);
 
@@ -332,6 +218,8 @@ export default function HomePage({ onGoPredict, onOpenAuth, user }) {
                   src="/images/canteen-service.jpg"
                   alt="Campus canteen meal counter serving freshly prepared food"
                   className="hero-parallax-img"
+                  loading="eager"
+                  onLoad={() => ScrollTrigger.refresh()}
                 />
               </div>
 
@@ -468,6 +356,7 @@ export default function HomePage({ onGoPredict, onOpenAuth, user }) {
                 <img
                   src="/images/quality-dashboard.jpg"
                   alt="Food quality assessment and operational reporting dashboard"
+                  onLoad={() => ScrollTrigger.refresh()}
                 />
               </div>
             </div>
@@ -484,6 +373,7 @@ export default function HomePage({ onGoPredict, onOpenAuth, user }) {
                 <img
                   src="/images/demand-bars.jpg"
                   alt="Multi-item demand comparison across categories"
+                  onLoad={() => ScrollTrigger.refresh()}
                 />
               </div>
               <div

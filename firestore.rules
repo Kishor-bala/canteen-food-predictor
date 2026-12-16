@@ -53,6 +53,17 @@ rules_version = '2';
 //   - reason: string (required, 0..500 chars)
 //   - created_at: timestamp | ISO-8601 string (required)
 //
+// Collection: canteen_events
+// Document ID: {eventId} (e.g. {uid}_{service_date} or auto-generated)
+// Fields:
+//   - user_id: string (required, immutable, must equal request.auth.uid)
+//   - service_date: string (required, YYYY-MM-DD / 8..32 chars)
+//   - event_name: string (required, 1..200 chars)
+//   - event_flag: int (required, 0 or 1)
+//   - day_type: string (required, 1..50 chars)
+//   - notes: string (required, 0..500 chars)
+//   - created_at: timestamp | ISO-8601 string (required, immutable)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -301,6 +312,36 @@ service cloud.firestore {
         isValidTimestampOrIsoDate(data.created_at);
     }
 
+    function isValidCanteenEvent(data) {
+      return hasOnlyAllowedFields([
+          'user_id',
+          'service_date',
+          'event_name',
+          'event_flag',
+          'day_type',
+          'notes',
+          'created_at'
+        ]) &&
+        hasRequiredFields([
+          'user_id',
+          'service_date',
+          'event_name',
+          'event_flag',
+          'day_type',
+          'notes',
+          'created_at'
+        ]) &&
+        data.user_id is string &&
+        data.user_id == request.auth.uid &&
+        isValidString(data.service_date, 8, 32) &&
+        isValidString(data.event_name, 1, 200) &&
+        data.event_flag is int &&
+        data.event_flag in [0, 1] &&
+        isValidString(data.day_type, 1, 50) &&
+        isValidString(data.notes, 0, 500) &&
+        isValidTimestampOrIsoDate(data.created_at);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -347,6 +388,19 @@ service cloud.firestore {
                     userIdUnchanged() &&
                     isValidCanteenOverride(request.resource.data);
       allow update, delete: if false;
+    }
+
+    // 5. Scheduled or cancelled calendar events (owner-only CRUD with immutable user_id/created_at)
+    match /canteen_events/{eventId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() &&
+                    userIdUnchanged() &&
+                    isValidCanteenEvent(request.resource.data);
+      allow update: if isDocOwner() &&
+                    userIdNotModified() &&
+                    areImmutableFieldsUnchanged(['user_id', 'created_at']) &&
+                    isValidCanteenEvent(request.resource.data);
+      allow delete: if isDocOwner();
     }
 
     // Default deny all unmatched paths

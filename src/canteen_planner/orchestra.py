@@ -137,7 +137,7 @@ def _build_orchestra_specs(seed: int = 42) -> list[tuple[str, str, Any, bool]]:
         (
             "RandomForest_Bagging",
             "Bagging",
-            RandomForestRegressor(n_estimators=160, max_depth=10, min_samples_leaf=3, random_state=seed, n_jobs=-1),
+            RandomForestRegressor(n_estimators=160, max_depth=10, min_samples_leaf=3, random_state=seed, n_jobs=1),
             False,
         ),
         (
@@ -147,7 +147,7 @@ def _build_orchestra_specs(seed: int = 42) -> list[tuple[str, str, Any, bool]]:
                 estimator=DecisionTreeRegressor(max_depth=8, min_samples_leaf=3, random_state=seed),
                 n_estimators=60,
                 random_state=seed,
-                n_jobs=-1,
+                n_jobs=1,
             ),
             False,
         ),
@@ -306,7 +306,7 @@ def train_model_orchestra(
     cls_acc = 0.0
     if len(np.unique(y_cls_train)) >= 2:
         cls_specs = [
-            ("RF_Risk_Classifier", RandomForestClassifier(n_estimators=120, max_depth=8, random_state=seed, n_jobs=-1)),
+            ("RF_Risk_Classifier", RandomForestClassifier(n_estimators=120, max_depth=8, random_state=seed, n_jobs=1)),
             ("GB_Risk_Classifier", GradientBoostingClassifier(n_estimators=100, learning_rate=0.06, max_depth=3, random_state=seed)),
         ]
         val_prob_sum = np.zeros(len(val_df), dtype=float)

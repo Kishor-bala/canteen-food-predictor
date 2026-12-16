@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import hashlib
 import io
 import os
@@ -17,16 +18,18 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+import numpy as np
 import pandas as pd
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from canteen_planner.canteen_advisor import CANTEEN_PROFILES, build_starter_template_df
 from canteen_planner.censoring import flag_censoring, summarize_censoring
 from canteen_planner.config import PROJECT_ROOT, CostAssumption, load_cost_assumptions, load_settings
 from canteen_planner.data_validation import validate_canteen_dataframe
-from canteen_planner.datasets_generator import DATASET_SPECS, generate_all_five_datasets
+from canteen_planner.datasets_generator import DATASET_SPECS, generate_single_dataset
 from canteen_planner.firebase_store import (
     delete_firestore_event,
+    get_firebase_project_id,
     is_firebase_configured,
     list_firestore_datasets,
     list_firestore_events,
@@ -48,6 +51,7 @@ from canteen_planner.orchestra import (
 )
 from canteen_planner.overrides import append_override_audit_log, validate_and_score_override
 from canteen_planner.reconciliation import check_inventory_reconciliation
+from canteen_planner.uncertainty import ResidualCalibrator
 from canteen_planner.user_store import (
     authenticate_user,
     delete_user_event,
@@ -62,19 +66,29 @@ from canteen_planner.user_store import (
     upsert_user_event,
 )
 
+IS_VERCEL = bool(os.environ.get("VERCEL"))
+MAX_CSV_BYTES = 2_000_000
+MAX_CACHE_ENTRIES = 6
+
 app = FastAPI(
     title="Smart Canteen Food Waste Planner API",
     version="2.1.0",
-    docs_url=None if os.environ.get("VERCEL") else "/docs",
+    docs_url=None if IS_VERCEL else "/docs",
     redoc_url=None,
 )
 
 _allowed_origins_env = os.environ.get("ALLOWED_ORIGINS", "").strip()
-_allowed_origins = (
-    [o.strip() for o in _allowed_origins_env.split(",") if o.strip()]
-    if _allowed_origins_env
-    else ["http://localhost:8000", "http://localhost:5173"]
-)
+if _allowed_origins_env:
+    _allowed_origins = [o.strip() for o in _allowed_origins_env.split(",") if o.strip()]
+else:
+    _allowed_origins = [] if IS_VERCEL else ["http://localhost:8000", "http://localhost:5173"]
+    for _env_host_key in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+        _host_val = os.environ.get(_env_host_key, "").strip()
+        if _host_val:
+            _origin = _host_val if _host_val.startswith("http") else f"https://{_host_val}"
+            if _origin not in _allowed_origins:
+                _allowed_origins.append(_origin)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
@@ -92,12 +106,29 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
-    if os.environ.get("VERCEL"):
+    if IS_VERCEL:
         response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
     return response
 
-init_db()
-_ORCHESTRA_CACHE: dict[str, OrchestraResult] = {}
+
+if not IS_VERCEL:
+    init_db()
+
+_ORCHESTRA_CACHE: OrderedDict[str, OrchestraResult] = OrderedDict()
+
+
+def _cache_get(key: str) -> OrchestraResult | None:
+    val = _ORCHESTRA_CACHE.get(key)
+    if val is not None:
+        _ORCHESTRA_CACHE.move_to_end(key)
+    return val
+
+
+def _cache_set(key: str, val: OrchestraResult) -> None:
+    _ORCHESTRA_CACHE[key] = val
+    _ORCHESTRA_CACHE.move_to_end(key)
+    while len(_ORCHESTRA_CACHE) > MAX_CACHE_ENTRIES:
+        _ORCHESTRA_CACHE.popitem(last=False)
 
 
 class AuthRegisterReq(BaseModel):
@@ -120,9 +151,9 @@ class FirebaseSessionReq(BaseModel):
 
 class TemplateReq(BaseModel):
     canteen_type: str
-    daily_footfall: int = 450
+    daily_footfall: int = Field(default=450, ge=10, le=20000)
     selected_slots: list[str] = ["Breakfast", "Lunch", "Snacks", "Dinner"]
-    days: int = 14
+    days: int = Field(default=14, ge=1, le=60)
 
 
 class SaveDatasetReq(BaseModel):
@@ -179,10 +210,21 @@ class OverrideReq(BaseModel):
     point_forecast: float
     reason: str = ""
     shortage_penalty: float | None = None
+    source_type: str | None = None
+    saved_dataset_id: str | int | None = None
+
+
+def _read_csv_text(csv_text: str) -> pd.DataFrame:
+    if len(csv_text.encode("utf-8")) > MAX_CSV_BYTES:
+        raise HTTPException(status_code=413, detail="CSV upload exceeds 2 MB size limit.")
+    try:
+        return pd.read_csv(io.StringIO(csv_text))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not parse CSV file: {exc}") from exc
 
 
 def _resolve_user(authorization: str | None) -> tuple[dict[str, Any] | None, str]:
-    """Resolve Bearer token via Firebase ID Token first, then local SQLite fallback.
+    """Resolve Bearer token via Firebase ID Token (required on Vercel), with local SQLite only outside Vercel.
 
     Returns (user_dict, backend_mode) where backend_mode is 'firebase' or 'local'.
     """
@@ -197,6 +239,13 @@ def _resolve_user(authorization: str | None) -> tuple[dict[str, Any] | None, str
         if fb_auth:
             user = upsert_firebase_user(fb_auth)
             return user, "firebase"
+        if IS_VERCEL:
+            return None, "none"
+    elif IS_VERCEL:
+        raise HTTPException(
+            status_code=503,
+            detail="Cloud Firestore is not configured on Vercel. Set FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_SERVICE_ACCOUNT_BASE64.",
+        )
 
     local_user = get_user_by_token(token)
     if local_user:
@@ -206,10 +255,19 @@ def _resolve_user(authorization: str | None) -> tuple[dict[str, Any] | None, str
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
+    fb_ok = is_firebase_configured()
+    if fb_ok:
+        backend_label = f"Cloud Firestore ({get_firebase_project_id()})"
+    elif IS_VERCEL:
+        backend_label = "Cloud Firestore (credentials missing)"
+    else:
+        backend_label = "Local SQLite"
     return {
-        "status": "ok",
+        "status": "ok" if (fb_ok or not IS_VERCEL) else "degraded",
         "service": "Smart Canteen Food Waste Planner",
-        "database_backend": "Cloud Firestore (first-app-b4f98)" if is_firebase_configured() else "Local SQLite",
+        "environment": "vercel" if IS_VERCEL else "development",
+        "firebase_configured": fb_ok,
+        "database_backend": backend_label,
     }
 
 
@@ -218,6 +276,11 @@ def api_firebase_session(
     req: FirebaseSessionReq, authorization: str | None = Header(default=None)
 ) -> dict[str, Any]:
     """Verify Firebase ID token (Google / Email-Password) and sync user profile in Firestore."""
+    if not is_firebase_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Firebase Admin credentials are not configured on the server.",
+        )
     if not authorization:
         raise HTTPException(status_code=401, detail="Missing Firebase ID token.")
     token = authorization.replace("Bearer ", "").strip()
@@ -230,6 +293,8 @@ def api_firebase_session(
 
 @app.post("/api/auth/register")
 def api_register(req: AuthRegisterReq) -> dict[str, Any]:
+    if IS_VERCEL:
+        raise HTTPException(status_code=403, detail="Please create an account using Firebase Authentication.")
     try:
         user, token = register_user(
             req.email, req.password, req.full_name, req.canteen_name, req.canteen_type
@@ -241,8 +306,10 @@ def api_register(req: AuthRegisterReq) -> dict[str, Any]:
 
 @app.post("/api/auth/login")
 def api_login(req: AuthLoginReq) -> dict[str, Any]:
+    if IS_VERCEL:
+        raise HTTPException(status_code=403, detail="Please sign in using Firebase Authentication.")
     try:
-        user, token = authenticate_user(req.email, req.password)
+        user, token = authenticate_user(req.email, password=req.password)
         return {"user": user, "token": token, "backend": "local"}
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
@@ -250,8 +317,8 @@ def api_login(req: AuthLoginReq) -> dict[str, Any]:
 
 @app.post("/api/auth/demo")
 def api_demo_login() -> dict[str, Any]:
-    enable_demo = os.environ.get("ENABLE_DEMO_AUTH", "0" if os.environ.get("VERCEL") else "1")
-    if enable_demo != "1":
+    enable_demo = os.environ.get("ENABLE_DEMO_AUTH", "0" if IS_VERCEL else "1")
+    if IS_VERCEL or enable_demo != "1":
         raise HTTPException(status_code=403, detail="Demo login is disabled in production.")
     user, token = authenticate_user("demo@canteen.local", "demo1234")
     return {"user": user, "token": token, "backend": "local"}
@@ -282,13 +349,14 @@ def api_save_dataset(
     user, backend = _resolve_user(authorization)
     if not user:
         raise HTTPException(status_code=401, detail="Please sign in to save datasets to your account.")
-    if len(req.csv_text.encode("utf-8")) > 2_000_000:
-        raise HTTPException(status_code=413, detail="CSV upload exceeds 2 MB size limit.")
-    df = pd.read_csv(io.StringIO(req.csv_text))
-    if backend == "firebase":
-        ds_id = save_firestore_dataset(user["uid"], req.dataset_name, df, data_source_type=req.data_source_type)
-    else:
-        ds_id = save_user_dataset(user["id"], req.dataset_name, df, data_source_type=req.data_source_type)
+    df = _read_csv_text(req.csv_text)
+    try:
+        if backend == "firebase":
+            ds_id = save_firestore_dataset(user["uid"], req.dataset_name, df, data_source_type=req.data_source_type)
+        else:
+            ds_id = save_user_dataset(user["id"], req.dataset_name, df, data_source_type=req.data_source_type)
+    except ValueError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
     return {"id": ds_id, "dataset_name": req.dataset_name, "row_count": len(df), "backend": backend}
 
 
@@ -377,7 +445,11 @@ def api_delete_event(event_id: str, authorization: str | None = Header(default=N
     if backend == "firebase":
         delete_firestore_event(user["uid"], event_id)
     else:
-        delete_user_event(user["id"], int(event_id))
+        try:
+            eid_int = int(event_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid event ID.") from exc
+        delete_user_event(user["id"], eid_int)
     return {"deleted": True}
 
 
@@ -385,16 +457,14 @@ def api_delete_event(event_id: str, authorization: str | None = Header(default=N
 def api_list_builtin_datasets() -> dict[str, Any]:
     datasets = []
     for spec in DATASET_SPECS:
-        p = PROJECT_ROOT / "data" / "datasets" / spec.filename
-        if p.exists():
-            datasets.append(
-                {
-                    "key": spec.key,
-                    "display_name": spec.display_name,
-                    "description": spec.description,
-                    "filename": spec.filename,
-                }
-            )
+        datasets.append(
+            {
+                "key": spec.key,
+                "display_name": spec.display_name,
+                "description": spec.description,
+                "filename": spec.filename,
+            }
+        )
     return {"datasets": datasets}
 
 
@@ -410,13 +480,12 @@ def api_predict_orchestra(
     if req.source_type in BUILTIN_DATASETS:
         spec = BUILTIN_DATASETS[req.source_type]
         ds_path = PROJECT_ROOT / "data" / "datasets" / spec.filename
-        if not ds_path.exists():
-            generate_all_five_datasets()
-        df = pd.read_csv(ds_path)
+        if ds_path.exists():
+            df = pd.read_csv(ds_path)
+        else:
+            df = generate_single_dataset(spec, out_dir=None)
         dataset_label = spec.display_name
     elif req.source_type == "saved":
-        if not user:
-            raise HTTPException(status_code=401, detail="Sign in required to load saved account datasets.")
         if req.saved_dataset_id is None:
             raise HTTPException(status_code=400, detail="saved_dataset_id is required.")
         try:
@@ -426,12 +495,12 @@ def api_predict_orchestra(
             else:
                 ds_name, df = load_user_dataset_df(user["id"], int(req.saved_dataset_id))
                 dataset_label = f"Saved Account Dataset: {ds_name}"
-        except KeyError as exc:
+        except (KeyError, ValueError) as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     elif req.source_type == "csv_text":
         if not req.csv_text:
             raise HTTPException(status_code=400, detail="csv_text is required.")
-        raw_up = pd.read_csv(io.StringIO(req.csv_text))
+        raw_up = _read_csv_text(req.csv_text)
         if req.column_mapping is not None:
             m = req.column_mapping
             df = adapt_uploaded_csv(
@@ -451,10 +520,13 @@ def api_predict_orchestra(
             df = raw_up
         dataset_label = "Uploaded / Custom Canteen CSV"
         if user and req.save_to_account_name:
-            if backend == "firebase":
-                save_firestore_dataset(user["uid"], req.save_to_account_name, df, data_source_type="user_uploaded_csv")
-            else:
-                save_user_dataset(user["id"], req.save_to_account_name, df, data_source_type="user_uploaded_csv")
+            try:
+                if backend == "firebase":
+                    save_firestore_dataset(user["uid"], req.save_to_account_name, df, data_source_type="user_uploaded_csv")
+                else:
+                    save_user_dataset(user["id"], req.save_to_account_name, df, data_source_type="user_uploaded_csv")
+            except ValueError as exc:
+                raise HTTPException(status_code=413, detail=str(exc)) from exc
     else:
         raise HTTPException(status_code=400, detail=f"Unsupported source_type: {req.source_type}")
 
@@ -471,11 +543,12 @@ def api_predict_orchestra(
     item_costs, default_cost, cost_meta = load_cost_assumptions()
     settings = load_settings()
 
-    if cache_key not in _ORCHESTRA_CACHE:
-        _ORCHESTRA_CACHE[cache_key] = train_model_orchestra(
+    orch = _cache_get(cache_key)
+    if orch is None:
+        orch = train_model_orchestra(
             df, item_costs, default_cost, seed=int(settings["project"]["random_seed"])
         )
-    orch = _ORCHESTRA_CACHE[cache_key]
+        _cache_set(cache_key, orch)
 
     dates = sorted(orch.feat_df["service_date"].unique().tolist())
     slots = sorted(orch.feat_df["meal_slot"].unique().tolist())
@@ -624,10 +697,14 @@ def api_save_override(
     user, backend = _resolve_user(authorization)
     if not user:
         raise HTTPException(status_code=401, detail="Please sign in first to save kitchen changes.")
-    orch = _ORCHESTRA_CACHE.get(req.source_cache_key)
-    if orch is None:
-        raise HTTPException(status_code=400, detail="Session expired; please re-run prediction first.")
+    orch = _cache_get(req.source_cache_key)
     item_costs, default_cost, _ = load_cost_assumptions()
+    if orch is not None:
+        calibrator = orch.calibrator
+    else:
+        # Stateless serverless fallback if a different Fluid Compute instance handles the override
+        spread = max(4.0, round(req.point_forecast * 0.12, 2))
+        calibrator = ResidualCalibrator(global_residuals=np.array([-spread, 0.0, spread]))
     base_cfg = item_costs.get(req.item_id, default_cost)
     cfg = CostAssumption(
         item_id=req.item_id,
@@ -646,7 +723,7 @@ def api_save_override(
             overridden_qty=req.overridden_qty,
             recommended_qty=req.recommended_qty,
             point_forecast=req.point_forecast,
-            calibrator=orch.calibrator,
+            calibrator=calibrator,
             cost_cfg=cfg,
             service_date=req.service_date,
             meal_slot=req.meal_slot,
@@ -654,7 +731,8 @@ def api_save_override(
             model_version="2.1.0-orchestra",
             reason=req.reason,
         )
-        append_override_audit_log(rec, tradeoff)
+        if not IS_VERCEL:
+            append_override_audit_log(rec, tradeoff)
         if user and backend == "firebase":
             save_firestore_override(
                 user["uid"],
@@ -689,10 +767,31 @@ def api_download_deliverable(filename: str):
 
 
 _STATIC_CANDIDATES = [
+    PROJECT_ROOT / "public",
     Path(__file__).resolve().parent / "static_web",
     PROJECT_ROOT / "app" / "static_web",
     PROJECT_ROOT / "frontend" / "dist",
 ]
-FRONTEND_DIST = next((p for p in _STATIC_CANDIDATES if p.exists()), _STATIC_CANDIDATES[0])
-if FRONTEND_DIST.exists():
-    app.mount("/", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend")
+FRONTEND_DIST = next((p for p in _STATIC_CANDIDATES if (p / "index.html").exists()), _STATIC_CANDIDATES[0])
+
+if (FRONTEND_DIST / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
+if (FRONTEND_DIST / "images").exists():
+    app.mount("/images", StaticFiles(directory=str(FRONTEND_DIST / "images")), name="images")
+
+
+@app.get("/{full_path:path}")
+def spa_fallback(full_path: str):
+    """Serve static files or fall back to index.html for client-side SPA routes."""
+    if full_path == "api" or full_path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="Not Found")
+    if FRONTEND_DIST.exists():
+        base_resolved = FRONTEND_DIST.resolve()
+        if full_path:
+            candidate = (base_resolved / full_path).resolve()
+            if base_resolved in candidate.parents and candidate.is_file():
+                return FileResponse(candidate)
+        index_file = base_resolved / "index.html"
+        if index_file.exists():
+            return FileResponse(index_file)
+    raise HTTPException(status_code=404, detail="Frontend build not found")
