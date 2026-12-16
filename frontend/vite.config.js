@@ -9,6 +9,9 @@ export default defineConfig({
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
+        entryFileNames: 'assets/app-[name]-[hash].js',
+        chunkFileNames: 'assets/app-[name]-[hash].js',
+        assetFileNames: 'assets/app-[name]-[hash][extname]',
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
