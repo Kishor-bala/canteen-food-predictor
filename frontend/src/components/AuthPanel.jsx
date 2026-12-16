@@ -37,7 +37,14 @@ export default function AuthPanel({ notice, onSuccess, onCancel }) {
       onSuccess(res.user, idToken, true);
     } catch (err) {
       if (err.code === 'auth/unauthorized-domain') {
-        setError('Please open this app at http://localhost:8000 for Google Sign-In.');
+        const host = window.location.hostname;
+        if (host === '127.0.0.1') {
+          setError('Please open this app at http://localhost:8000 for Google Sign-In.');
+        } else {
+          setError(
+            `Google Sign-In is not enabled for "${host}" yet. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`
+          );
+        }
       } else {
         setError(err.message || 'Google Sign-In failed');
       }

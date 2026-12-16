@@ -2,6 +2,9 @@
 
 **Student:** Kishor Bala G  
 **Institution:** Jansons Institute of Technology  
+**Team No:** 6  
+**Deployment Link:** https://canteen-food-predictor.vercel.app/  
+**GitHub Link:** https://github.com/Kishor-bala/canteen-food-predictor  
 
 ---
 

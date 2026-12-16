@@ -544,6 +544,9 @@ def generate_markdown_and_pdf_report(md_path: Path, pdf_path: Path) -> None:
 
 **Student:** {student_name}  
 **Institution:** {institution}  
+**Team No:** 6  
+**Deployment Link:** https://canteen-food-predictor.vercel.app/  
+**GitHub Link:** https://github.com/Kishor-bala/canteen-food-predictor  
 
 ---
 
@@ -668,11 +671,15 @@ Food safety is manager-controlled (`NFR-01`); missing model artifacts trigger vi
     story = []
 
     # ==================== PAGE 1: COVER, TOC & ABSTRACT ====================
-    story.append(Spacer(1, 0.25 * inch))
+    cover_link = ParagraphStyle("CoverLink", parent=styles["BodyText"], fontSize=10.5, leading=15, textColor=slate, spaceAfter=3)
+    story.append(Spacer(1, 0.12 * inch))
     story.append(Paragraph(project_title, title_style))
     story.append(Paragraph(f"<b>Student:</b> {student_name}", cover_meta))
     story.append(Paragraph(f"<b>Institution:</b> {institution}", cover_meta))
-    story.append(Spacer(1, 0.18 * inch))
+    story.append(Paragraph("<b>Team No:</b> 6", cover_meta))
+    story.append(Paragraph('<b>Deployment Link:</b> <a href="https://canteen-food-predictor.vercel.app/" color="#0B7285"><u>https://canteen-food-predictor.vercel.app/</u></a>', cover_link))
+    story.append(Paragraph('<b>GitHub Link:</b> <a href="https://github.com/Kishor-bala/canteen-food-predictor" color="#0B7285"><u>https://github.com/Kishor-bala/canteen-food-predictor</u></a>', cover_link))
+    story.append(Spacer(1, 0.12 * inch))
 
     story.append(Paragraph("Table of Contents", h2))
     toc_df = pd.DataFrame(
