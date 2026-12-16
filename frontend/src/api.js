@@ -4,13 +4,26 @@ function authHeaders(token) {
   return token ? { ...JSON_HEADERS, Authorization: `Bearer ${token}` } : JSON_HEADERS;
 }
 
-async function handleJson(res) {
+async function requestJson(url, options = {}, timeoutMs = 20000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Request timed out. Please try again.');
+    }
+    throw new Error('Unable to reach server. Please check your connection and try again.');
+  } finally {
+    clearTimeout(timer);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg =
       typeof data.detail === 'string'
         ? data.detail
-        : data.detail?.errors?.join('; ') || 'Request failed';
+        : data.detail?.errors?.join('; ') || `Request failed (${res.status})`;
     throw new Error(msg);
   }
   return data;
@@ -18,64 +31,66 @@ async function handleJson(res) {
 
 export const api = {
   firebaseSession: (idToken, payload = {}) =>
-    fetch('/api/auth/firebase-session', {
+    requestJson('/api/auth/firebase-session', {
       method: 'POST',
       headers: authHeaders(idToken),
       body: JSON.stringify(payload),
-    }).then(handleJson),
-  demoLogin: () => fetch('/api/auth/demo', { method: 'POST' }).then(handleJson),
+    }),
+  demoLogin: () => requestJson('/api/auth/demo', { method: 'POST' }),
   login: (email, password) =>
-    fetch('/api/auth/login', {
+    requestJson('/api/auth/login', {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify({ email, password }),
-    }).then(handleJson),
+    }),
   register: (payload) =>
-    fetch('/api/auth/register', {
+    requestJson('/api/auth/register', {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify(payload),
-    }).then(handleJson),
-  getMe: (token) =>
-    fetch('/api/auth/me', { headers: authHeaders(token) }).then(handleJson),
-  listSaved: (token) =>
-    fetch('/api/datasets/saved', { headers: authHeaders(token) }).then(handleJson),
+    }),
+  getMe: (token) => requestJson('/api/auth/me', { headers: authHeaders(token) }),
+  listSaved: (token) => requestJson('/api/datasets/saved', { headers: authHeaders(token) }),
   saveDataset: (token, payload) =>
-    fetch('/api/datasets/save', {
+    requestJson('/api/datasets/save', {
       method: 'POST',
       headers: authHeaders(token),
       body: JSON.stringify(payload),
-    }).then(handleJson),
-  getCanteenProfiles: () => fetch('/api/canteen/profiles').then(handleJson),
-  getVenues: () => fetch('/api/venues').then(handleJson),
-  listEvents: (token) => fetch('/api/events', { headers: authHeaders(token) }).then(handleJson),
+    }),
+  getCanteenProfiles: () => requestJson('/api/canteen/profiles'),
+  getVenues: () => requestJson('/api/venues'),
+  listEvents: (token) => requestJson('/api/events', { headers: authHeaders(token) }),
   saveEvent: (token, payload) =>
-    fetch('/api/events', {
+    requestJson('/api/events', {
       method: 'POST',
       headers: authHeaders(token),
       body: JSON.stringify(payload),
-    }).then(handleJson),
+    }),
   deleteEvent: (token, eventId) =>
-    fetch(`/api/events/${encodeURIComponent(eventId)}`, {
+    requestJson(`/api/events/${encodeURIComponent(eventId)}`, {
       method: 'DELETE',
       headers: authHeaders(token),
-    }).then(handleJson),
+    }),
   generateTemplate: (payload) =>
-    fetch('/api/canteen/template', {
+    requestJson('/api/canteen/template', {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify(payload),
-    }).then(handleJson),
+    }),
   predictOrchestra: (token, payload) =>
-    fetch('/api/predict/orchestra', {
-      method: 'POST',
-      headers: authHeaders(token),
-      body: JSON.stringify(payload),
-    }).then(handleJson),
+    requestJson(
+      '/api/predict/orchestra',
+      {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify(payload),
+      },
+      55000
+    ),
   saveOverride: (token, payload) =>
-    fetch('/api/override', {
+    requestJson('/api/override', {
       method: 'POST',
       headers: authHeaders(token),
       body: JSON.stringify(payload),
-    }).then(handleJson),
+    }),
 };

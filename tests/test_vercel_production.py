@@ -13,9 +13,13 @@ def test_spa_fallback_and_deliverables_and_stateless_override(monkeypatch):
     assert pdf_resp.status_code == 200
     assert pdf_resp.headers["content-type"].startswith("application/pdf")
 
-    # 2. Unknown /api route still returns 404 JSON
+    # 2. Unknown /api route and missing static asset return 404 (never text/html index)
     missing_api = client.get("/api/does-not-exist")
     assert missing_api.status_code == 404
+    missing_js = client.get("/assets/missing-bundle.js")
+    assert missing_js.status_code == 404
+    missing_ico = client.get("/favicon.ico")
+    assert missing_ico.status_code == 404
 
     # 3. Client SPA route (/predict) returns index.html when build exists
     spa_resp = client.get("/predict")

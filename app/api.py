@@ -537,8 +537,14 @@ def api_predict_orchestra(
     rec_df, rec_sum = check_inventory_reconciliation(df)
     cen_df = flag_censoring(rec_df)
 
-    content_sig = hashlib.sha256(df.to_csv(index=False).encode("utf-8")).hexdigest()[:16]
-    cache_key = f"{req.source_type}:{content_sig}"
+    if req.source_type in BUILTIN_DATASETS:
+        cache_key = f"builtin:{req.source_type}"
+    elif req.source_type == "csv_text" and req.csv_text:
+        content_sig = hashlib.sha256(req.csv_text.encode("utf-8")).hexdigest()[:16]
+        cache_key = f"csv:{content_sig}"
+    else:
+        content_sig = hashlib.sha256(df.to_csv(index=False).encode("utf-8")).hexdigest()[:16]
+        cache_key = f"{req.source_type}:{content_sig}"
 
     item_costs, default_cost, cost_meta = load_cost_assumptions()
     settings = load_settings()
@@ -767,12 +773,15 @@ def api_download_deliverable(filename: str):
 
 
 _STATIC_CANDIDATES = [
-    PROJECT_ROOT / "public",
     Path(__file__).resolve().parent / "static_web",
     PROJECT_ROOT / "app" / "static_web",
+    PROJECT_ROOT / "public",
     PROJECT_ROOT / "frontend" / "dist",
 ]
-FRONTEND_DIST = next((p for p in _STATIC_CANDIDATES if (p / "index.html").exists()), _STATIC_CANDIDATES[0])
+FRONTEND_DIST = next(
+    (p for p in _STATIC_CANDIDATES if (p / "assets").exists() and (p / "index.html").exists()),
+    next((p for p in _STATIC_CANDIDATES if (p / "index.html").exists()), _STATIC_CANDIDATES[0]),
+)
 
 if (FRONTEND_DIST / "assets").exists():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
@@ -780,10 +789,10 @@ if (FRONTEND_DIST / "images").exists():
     app.mount("/images", StaticFiles(directory=str(FRONTEND_DIST / "images")), name="images")
 
 
-@app.get("/{full_path:path}")
+@app.api_route("/{full_path:path}", methods=["GET", "HEAD"])
 def spa_fallback(full_path: str):
     """Serve static files or fall back to index.html for client-side SPA routes."""
-    if full_path == "api" or full_path.startswith("api/"):
+    if full_path == "api" or full_path.startswith("api/") or full_path.startswith("assets/") or full_path.startswith("images/"):
         raise HTTPException(status_code=404, detail="Not Found")
     if FRONTEND_DIST.exists():
         base_resolved = FRONTEND_DIST.resolve()
@@ -791,7 +800,13 @@ def spa_fallback(full_path: str):
             candidate = (base_resolved / full_path).resolve()
             if base_resolved in candidate.parents and candidate.is_file():
                 return FileResponse(candidate)
+            # Never serve index.html for missing static asset requests (e.g. .js, .css, .png, .ico)
+            if "." in Path(full_path).name:
+                raise HTTPException(status_code=404, detail="Asset Not Found")
         index_file = base_resolved / "index.html"
         if index_file.exists():
-            return FileResponse(index_file)
+            return FileResponse(
+                index_file,
+                headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+            )
     raise HTTPException(status_code=404, detail="Frontend build not found")

@@ -4,7 +4,7 @@
   "functions": {
     "app/api.py": {
       "maxDuration": 60,
-      "excludeFiles": "{.venv/**,frontend/**,tests/**,notebooks/**,experiments/**,docs/**,evidence/**,models/**,Mini Project 1.pdf,*.md,public/**,app/static_web/assets/**,app/static_web/images/**}"
+      "excludeFiles": "{.venv/**,frontend/**,tests/**,notebooks/**,experiments/**,docs/**,evidence/**,models/**,Mini Project 1.pdf,*.md,public/**}"
     }
   },
   "headers": [
